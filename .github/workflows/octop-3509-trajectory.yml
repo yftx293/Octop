@@ -17,4 +17,8 @@ jobs:
       - name: Install locked dependencies
         run: make install
       - name: Backend lint, typecheck and full non-live suite
-        run: make lint typecheck test PYTEST_JOBS=logical
+        # Test an upstream PR's repository context; fork-specific behavior
+        # remains covered by the test that overrides GITHUB_REPOSITORY itself.
+        run: |
+          make lint typecheck
+          env GITHUB_REPOSITORY=TencentCloud/Octop make test PYTEST_JOBS=logical

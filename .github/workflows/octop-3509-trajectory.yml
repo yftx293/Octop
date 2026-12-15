@@ -1,0 +1,20 @@
+name: Octop #3509 backend verification
+on:
+  push:
+    branches: [ci/octop-3509-trajectory]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install locked dependencies
+        run: make install
+      - name: Backend lint, typecheck and full non-live suite
+        run: make lint typecheck test PYTEST_JOBS=logical

@@ -1,0 +1,40 @@
+name: Verify rerank provider probe
+on:
+  push:
+    branches: [ci/octop-3513-rerank-probe]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 27
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: make install
+      - name: Backend lint, typecheck and full non-live suite
+        run: |
+          make lint typecheck
+          # Use the repository context of an upstream PR for the release-link test.
+          env GITHUB_REPOSITORY=TencentCloud/Octop make test PYTEST_JOBS=logical
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - name: Typecheck and build dashboard
+        run: npm run build
+      - name: Run full dashboard test suite
+        run: npm test

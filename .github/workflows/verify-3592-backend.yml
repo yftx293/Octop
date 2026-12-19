@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Verify and check out the exact proposed commit
         run: |
@@ -25,4 +25,7 @@ jobs:
       - run: make install
       - run: make lint
       - run: make typecheck
-      - run: make test PYTEST_JOBS=logical
+      # Match the release-link test's normal default, not the fork's runtime metadata.
+      # The explicit fork-specific test still sets GITHUB_REPOSITORY itself.
+      - name: Run full backend suite with upstream's default release URLs
+        run: env -u GITHUB_REPOSITORY make test PYTEST_JOBS=logical

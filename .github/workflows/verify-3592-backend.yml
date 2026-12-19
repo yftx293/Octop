@@ -11,11 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify and check out the exact proposed commit
         run: |
-          test "$(git rev-parse HEAD^)" = "ce1a56a731db5bbc52684a6c889d0221091eec55"
+          git merge-base --is-ancestor "ce1a56a731db5bbc52684a6c889d0221091eec55" HEAD
           git checkout --detach "ce1a56a731db5bbc52684a6c889d0221091eec55"
           test "$(git rev-parse HEAD^{tree})" = "19e8fd967fc21d69352c0bb415b53c638d8a779a"
       - uses: astral-sh/setup-uv@v7

@@ -1,0 +1,274 @@
+name: Verify knowledge original preservation
+on:
+  push:
+    branches: [ci/octop-3744-preserve-original]
+permissions:
+  contents: read
+
+concurrency:
+  group: octop-3744-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: "Backend checks (Ubuntu)"
+    runs-on: ubuntu-latest
+    # Post-release main → develop sync PRs carry main's already-tested tree and
+    # are auto-merged by the bot before checks finish. See sync-main-to-develop.
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Lint
+        run: make lint
+
+      - name: Type check
+        run: make typecheck
+
+      - name: Test
+        shell: bash
+        run: env GITHUB_REPOSITORY=TencentCloud/Octop make test PYTEST_JOBS=logical
+
+  dashboard:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Workspace dashboard lives at the repo root (pnpm-lock.yaml). pnpm must
+      # be on PATH before setup-node so the pnpm store cache resolves.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+          run_install: false
+
+      - uses: actions/setup-node@v5
+        with:
+          # Same Node as deploy/docker/Dockerfile and release.yml.
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: Test
+        run: pnpm run test
+
+      - name: Build dashboard
+        run: NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter octop-dashboard build
+
+      # Electron shell is a separate lockfile and stays on Node 24, matching
+      # octop-desktop.yml. pnpm 12 is already installed above.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: desktop/src/pnpm-lock.yaml
+
+      - name: Install desktop shell dependencies
+        working-directory: desktop/src
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check desktop shell
+        working-directory: desktop/src
+        run: pnpm run typecheck
+
+      - name: Test desktop shell
+        working-directory: desktop/src
+        run: pnpm run test
+
+  # `make install` follows uv.lock. A merged PR can still fail
+  # `pip install octop` when dependency ranges resolve differently in a clean
+  # environment. Build the wheel, install it with pip, and verify the
+  # published console command from an empty environment.
+  command-install:
+    name: Command install (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: Ubuntu
+          - os: windows-latest
+            platform: Windows
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel
+        run: uv build --wheel
+
+      - name: Install the wheel with pip (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          uv venv --no-project --python 3.12 --seed /tmp/octop-install
+          wheels=(dist/octop-*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "expected one wheel, found: ${wheels[*]}"
+            exit 1
+          fi
+          /tmp/octop-install/bin/python -m pip install --upgrade pip
+          /tmp/octop-install/bin/python -m pip install "${wheels[0]}"
+
+      - name: Install the wheel with pip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          uv venv --no-project --python 3.12 --seed .octop-install
+          $wheels = @(Get-ChildItem -Path dist -Filter "octop-*.whl")
+          if ($wheels.Count -ne 1) {
+            throw "expected one wheel, found: $($wheels.Name -join ', ')"
+          }
+          .\.octop-install\Scripts\python.exe -m pip install --upgrade pip
+          .\.octop-install\Scripts\python.exe -m pip install $wheels[0].FullName
+
+      - name: Verify the installed command (Linux)
+        if: runner.os == 'Linux'
+        run: /tmp/octop-install/bin/octop --help
+
+      - name: Verify the installed command (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\.octop-install\Scripts\octop.exe --help
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v3.17.3
+
+      - name: Lint and render
+        run: |
+          set -euo pipefail
+          helm lint deploy/helm/octop
+          helm template octop deploy/helm/octop -n octop >/dev/null
+          helm template octop deploy/helm/octop -n octop \
+            -f deploy/helm/octop/values.example.yaml >/dev/null
+          helm template octop deploy/helm/octop -n octop \
+            --set postgresql.enabled=false \
+            --set database.host=pg.example.com >/dev/null
+          if helm template octop deploy/helm/octop -n octop --set postgresql.enabled=false >/dev/null 2>/tmp/helm-err; then
+            echo "expected a missing database.host to fail"
+            exit 1
+          fi
+
+  test-windows:
+    name: Backend checks (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Lint
+        run: make lint
+
+      - name: Type check
+        run: make typecheck
+
+      - name: Test
+        shell: bash
+        run: env GITHUB_REPOSITORY=TencentCloud/Octop make test PYTEST_JOBS=logical
+
+      # PYTHONUTF8 is read only at interpreter startup. cp1252 (this runner)
+      # can decode UTF-8 bytes without raising, so the job runs the encoding
+      # regressions with UTF-8 mode off; those tests assert the characters.
+      - name: Legacy default encoding
+        env:
+          PYTHONUTF8: "0"
+        run: uv run pytest -q --tb=short tests/unit/infra/setup/test_self_update_encoding.py tests/unit/db/test_migration_sql_encoding.py
+
+  postgres-regression:
+    name: Disposable PostgreSQL knowledge regression
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: octop_test
+          POSTGRES_PASSWORD: octop_test
+          POSTGRES_DB: octop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U octop_test -d octop_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      OCTOP_TEST_DATABASE_URL: postgresql://octop_test:octop_test@127.0.0.1:5432/octop_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: make install
+      - name: Verify source-of-truth and non-destructive missing read against real PG
+        run: |
+          uv run python - <<'PYCODE'
+          import os
+          from tempfile import TemporaryDirectory
+          from octop.config import DatabaseConfig
+          from octop.infra.knowledge.blobs import KnowledgeBlobs
+          from octop.infra.knowledge.files import write_document
+          db = DatabaseConfig(driver="postgresql", url=os.environ["OCTOP_TEST_DATABASE_URL"])
+          with TemporaryDirectory() as home:
+              os.environ["OCTOP_HOME"] = home
+              path = write_document("legacy", "doc", "notes.md", b"legacy bytes")
+              blobs = KnowledgeBlobs(db)
+              try:
+                  blobs.ensure_local("legacy", "doc", "notes.md")
+              except FileNotFoundError:
+                  pass
+              else:
+                  raise AssertionError("missing remote original must not serve a local-only copy")
+              assert path.read_bytes() == b"legacy bytes"
+              assert not blobs.exists("legacy", "doc", "notes.md")
+              blobs.write("legacy", "doc", "notes.md", b"remote bytes")
+              path.write_bytes(b"stale cache")
+              assert blobs.ensure_local("legacy", "doc", "notes.md").read_bytes() == b"remote bytes"
+              assert blobs.read_bytes("legacy", "doc", "notes.md") == b"remote bytes"
+              blobs.delete("legacy", "doc", "notes.md")
+              assert not path.exists() and not blobs.exists("legacy", "doc", "notes.md")
+          print("PostgreSQL original preservation, refresh and explicit deletion passed")
+          PYCODE
+      - run: uv run pytest -q tests/integration/test_pg_content_plane.py

@@ -29,6 +29,7 @@ from octop.api.routers.chat.serialize import (
     _enrich_history_tool_media,
     _HistoryPage,
     _load_projected_thread_messages,
+    _load_thread_messages_from_sessions,
     _sanitize_surrogate_values,
     _serialize_history_message,
 )
@@ -779,6 +780,18 @@ async def get_thread_history(
             offset=page_offset,
             user=user,
         )
+        # A completed turn can have a durable transcript even if projection failed.
+        # A past-the-end page of a healthy projection must stay empty.
+        if not messages and row.last_active and projection_repo.head(thread_id) == 0:
+            messages, has_more = await _load_thread_messages_from_sessions(
+                server,
+                agent_id,
+                thread_id,
+                page_limit,
+                offset=page_offset,
+                user=user,
+                require_thread_id=True,
+            )
     effective_uid = as_user if as_user is not None else user.id
     _attach_message_authors(server, messages, owner_user_id=row.user_id)
     hitl_pending = pending_hitl_payload(
@@ -1029,6 +1042,32 @@ async def list_archived_threads(
         "limit": limit,
         "offset": offset,
         "has_more": (offset + len(items)) < total,
+    }
+
+
+@router.get("/threads/{thread_id}", summary="Get thread metadata by id")
+async def get_thread_metadata(
+    thread_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return ownership and scope metadata for a single thread id."""
+    registry = server.app_runtime.gateway.thread_registry
+    row = registry.get_thread(thread_id)
+    if row is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"thread {thread_id!r} not found")
+    if row.user_id != user.id and not getattr(user, "is_admin", False):
+        raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+    return {
+        "thread_id": row.thread_id,
+        "agent_id": row.agent_id,
+        "workspace_id": row.workspace_id,
+        "expert_id": row.expert_id,
+        "title": row.title,
+        "pinned": bool(row.pinned),
+        "archived": bool(row.archived),
+        "created_at": row.created_at,
+        "last_active": row.last_active,
     }
 
 

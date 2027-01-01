@@ -40,7 +40,8 @@ jobs:
         run: make typecheck
 
       - name: Test
-        run: make test PYTEST_JOBS=logical
+        shell: bash
+        run: env GITHUB_REPOSITORY=TencentCloud/Octop make test PYTEST_JOBS=logical
 
   dashboard:
     name: Frontend checks
@@ -214,7 +215,8 @@ jobs:
         run: make typecheck
 
       - name: Test
-        run: make test PYTEST_JOBS=logical
+        shell: bash
+        run: env GITHUB_REPOSITORY=TencentCloud/Octop make test PYTEST_JOBS=logical
 
       # PYTHONUTF8 is read only at interpreter startup. cp1252 (this runner)
       # can decode UTF-8 bytes without raising, so the job runs the encoding

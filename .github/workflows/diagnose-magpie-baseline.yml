@@ -1,0 +1,41 @@
+name: Diagnose upstream frontend baseline
+on:
+  push:
+    branches: ["ci/diagnose-magpie-baseline-20270101"]
+jobs:
+  dashboard:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Workspace dashboard lives at the repo root (pnpm-lock.yaml). pnpm must
+      # be on PATH before setup-node so the pnpm store cache resolves.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+          run_install: false
+
+      - uses: actions/setup-node@v5
+        with:
+          # Same Node as deploy/docker/Dockerfile and release.yml.
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: Test
+        run: pnpm run test
+

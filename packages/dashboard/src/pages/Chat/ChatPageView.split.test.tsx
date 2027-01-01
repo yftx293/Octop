@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -58,8 +58,19 @@ vi.mock("./components/WelcomeScreen", () => ({
   default: () => <div data-testid="welcome-screen" />,
 }));
 
+const { captureViewportRef } = vi.hoisted(() => ({
+  captureViewportRef: vi.fn<(ref?: RefObject<HTMLElement | null>) => void>(),
+}));
+
 vi.mock("./ChatPageComposer", () => ({
-  ChatPageComposer: () => <div data-testid="classic-composer" />,
+  ChatPageComposer: ({
+    viewportRef,
+  }: {
+    viewportRef?: RefObject<HTMLElement | null>;
+  }) => {
+    captureViewportRef(viewportRef);
+    return <div data-testid="classic-composer" />;
+  },
 }));
 
 vi.mock("./ProjectChatPageComposer", () => ({
@@ -192,6 +203,16 @@ describe("ChatPageView split", () => {
     expect(container.querySelector(".run-usage-dock")).not.toBeNull();
     expect(screen.getByTestId("classic-composer")).toBeInTheDocument();
     expect(screen.queryByTestId("project-composer")).toBeNull();
+  });
+
+  it("keeps the usage dock and classic composer inside the same viewport correction target", () => {
+    const { container } = render(<ChatPageView {...makeOuter(false)} />);
+    const viewport = captureViewportRef.mock.lastCall?.[0]?.current;
+
+    expect(viewport).toContainElement(
+      container.querySelector(".run-usage-dock"),
+    );
+    expect(viewport).toContainElement(screen.getByTestId("classic-composer"));
   });
 
   it("omits ChatComposerChrome in minimal/project mode even when sessionUsageLabel is set", () => {

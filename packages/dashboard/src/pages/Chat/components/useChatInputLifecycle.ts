@@ -121,11 +121,13 @@ export interface ChatInputProps {
   leading?: ReactNode;
   taskDock?: ReactNode;
   attachedFooter?: ReactNode;
+  viewportRef?: RefObject<HTMLElement | null>;
 }
 
 interface UseChatInputLifecycleParams {
   ref: ForwardedRef<ChatInputHandle>;
   shellRef: RefObject<HTMLDivElement | null>;
+  viewportRef?: RefObject<HTMLElement | null>;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   userHasEditedRef: MutableRefObject<boolean>;
   ignoreInitialTextRef: MutableRefObject<string | null>;
@@ -145,6 +147,7 @@ interface UseChatInputLifecycleParams {
 export function useChatInputLifecycle({
   ref,
   shellRef,
+  viewportRef,
   textareaRef,
   userHasEditedRef,
   ignoreInitialTextRef,
@@ -181,7 +184,9 @@ export function useChatInputLifecycle({
     !isPwaDisplay() &&
     (isMobile || needsComposerVisualViewportFix());
 
-  useKeepInVisualViewport(shellRef, keepComposerInView);
+  // Classic chat moves the usage bar and input as one unit; project chat
+  // still corrects its own composer shell. Keep the file-drop ref separate.
+  useKeepInVisualViewport(viewportRef ?? shellRef, keepComposerInView);
 
   useImperativeHandle(
     ref,

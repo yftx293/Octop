@@ -91,6 +91,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       leading = null,
       taskDock = null,
       attachedFooter = null,
+      viewportRef,
       decisionSaved = 0,
       managed = false,
       placeholder,
@@ -167,6 +168,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const { nativeDropActive } = useChatInputLifecycle({
       ref,
       shellRef,
+      viewportRef,
       textareaRef,
       userHasEditedRef,
       ignoreInitialTextRef,

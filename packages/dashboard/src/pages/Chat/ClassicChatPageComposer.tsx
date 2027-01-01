@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import ChatInput from "./components/ChatInput";
 import LocalExecutionBar from "./components/LocalExecutionBar";
 import WorkspacePicker from "./components/WorkspacePicker";
@@ -9,8 +10,10 @@ import type { ChatPageViewProps } from "./ChatPageView";
 
 export function ClassicChatPageComposer({
   outer,
+  viewportRef,
 }: {
   outer: ChatPageViewProps;
+  viewportRef?: RefObject<HTMLElement | null>;
 }) {
   const { showBridgeBar, showWorkspacePicker, sharedComposerProps } =
     useSharedChatComposer(outer);
@@ -39,7 +42,11 @@ export function ClassicChatPageComposer({
 
   return (
     <>
-      <ChatInput {...sharedComposerProps} leading={leading} />
+      <ChatInput
+        {...sharedComposerProps}
+        leading={leading}
+        viewportRef={viewportRef}
+      />
       {showWorkspacePicker && outer.workspaceEditorOpen ? (
         <WorkspaceEditorDialog
           open={outer.workspaceEditorOpen}

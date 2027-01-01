@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ChatDockPanels from "./components/ChatDockPanels";
 import ChatDockSplit from "./components/ChatDockSplit";
@@ -14,6 +14,7 @@ import { saveSessionShared } from "./utils/shareSession";
 import type { ChatPageViewProps } from "./ChatPageView";
 
 export function ClassicChatPageView({ outer }: { outer: ChatPageViewProps }) {
+  const composerViewportRef = useRef<HTMLDivElement>(null);
   const [findHost, setFindHost] = useState<HTMLDivElement | null>(null);
   const findSlot = (
     <div
@@ -142,8 +143,18 @@ export function ClassicChatPageView({ outer }: { outer: ChatPageViewProps }) {
           composerArea={
             <>
               <ChatComposerDocks outer={outer} />
-              <ChatComposerChrome sessionUsageLabel={outer.sessionUsageLabel} />
-              <ChatPageComposer outer={outer} />
+              <div
+                ref={composerViewportRef}
+                className="relative z-1 flex shrink-0 flex-col"
+              >
+                <ChatComposerChrome
+                  sessionUsageLabel={outer.sessionUsageLabel}
+                />
+                <ChatPageComposer
+                  outer={outer}
+                  viewportRef={composerViewportRef}
+                />
+              </div>
             </>
           }
         />
